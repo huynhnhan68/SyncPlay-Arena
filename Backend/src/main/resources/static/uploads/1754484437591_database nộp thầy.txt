@@ -1,0 +1,101 @@
+ALTER TABLE users ADD loyalty_points INT DEFAULT 0;
+UPDATE users SET loyalty_points = 0 WHERE loyalty_points IS NULL
+
+-- Script tạo bảng wishlist_items
+-- Chạy script này để tạo bảng cho tính năng wishlist
+
+-- Tạo bảng wishlist_items
+CREATE TABLE wishlist_items (
+    id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    product_id BIGINT NOT NULL,
+    created_at DATETIME2 NOT NULL DEFAULT GETDATE(),
+    
+    -- Foreign key constraints
+    CONSTRAINT FK_wishlist_items_user FOREIGN KEY (user_id) REFERENCES users(id),
+    CONSTRAINT FK_wishlist_items_product FOREIGN KEY (product_id) REFERENCES products(id),
+    
+    -- Unique constraint để tránh duplicate
+    CONSTRAINT UQ_wishlist_items_user_product UNIQUE (user_id, product_id)
+);
+
+-- Tạo index để tối ưu performance
+CREATE INDEX IX_wishlist_items_user_id ON wishlist_items(user_id);
+CREATE INDEX IX_wishlist_items_product_id ON wishlist_items(product_id);
+CREATE INDEX IX_wishlist_items_created_at ON wishlist_items(created_at);
+
+
+
+
+
+
+-- Script thêm các cột thông số kỹ thuật vào bảng products
+-- Chạy script này để cập nhật database
+
+-- Thêm các cột thông số kỹ thuật
+ALTER TABLE products ADD cpu NVARCHAR(100);
+ALTER TABLE products ADD ram NVARCHAR(50);
+ALTER TABLE products ADD storage NVARCHAR(50);
+ALTER TABLE products ADD screen_size NVARCHAR(50);
+ALTER TABLE products ADD screen_type NVARCHAR(100);
+ALTER TABLE products ADD camera_main NVARCHAR(100);
+ALTER TABLE products ADD camera_front NVARCHAR(100);
+ALTER TABLE products ADD battery NVARCHAR(50);
+ALTER TABLE products ADD os NVARCHAR(50);
+ALTER TABLE products ADD weight NVARCHAR(50);
+ALTER TABLE products ADD dimensions NVARCHAR(100);
+ALTER TABLE products ADD color NVARCHAR(100);
+
+-- Cập nhật dữ liệu mẫu cho một số sản phẩm (tùy chọn)
+UPDATE products SET 
+    cpu = 'Snapdragon 8 Gen 2',
+    ram = '8GB',
+    storage = '128GB',
+    screen_size = '6.7 inch',
+    screen_type = 'AMOLED',
+    camera_main = '50MP',
+    camera_front = '12MP',
+    battery = '4500mAh',
+    os = 'Android 13',
+    weight = '195g',
+    dimensions = '163.1 x 77.6 x 8.9 mm',
+    color = 'Đen, Trắng, Xanh'
+WHERE id = 1;
+
+UPDATE products SET 
+    cpu = 'MediaTek Dimensity 9200+',
+    ram = '12GB',
+    storage = '256GB',
+    screen_size = '6.8 inch',
+    screen_type = 'LTPO AMOLED',
+    camera_main = '200MP',
+    camera_front = '16MP',
+    battery = '5000mAh',
+    os = 'Android 14',
+    weight = '205g',
+    dimensions = '164.2 x 78.1 x 9.1 mm',
+    color = 'Đen, Trắng, Vàng'
+WHERE id = 2;
+
+
+
+CREATE TABLE stock_notifications (
+    id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    product_id BIGINT NOT NULL,
+    user_email NVARCHAR(255) NOT NULL,
+    notified BIT NOT NULL DEFAULT 0,
+    created_at DATETIME2 NOT NULL DEFAULT GETDATE(),
+    notified_at DATETIME2 NULL,
+    
+    -- Foreign key constraints
+    CONSTRAINT FK_stock_notifications_product FOREIGN KEY (product_id) REFERENCES products(id),
+    
+    -- Unique constraint để tránh duplicate
+    CONSTRAINT UQ_stock_notifications_product_email UNIQUE (product_id, user_email)
+);
+
+-- Tạo index để tối ưu performance
+CREATE INDEX IX_stock_notifications_product_id ON stock_notifications(product_id);
+CREATE INDEX IX_stock_notifications_user_email ON stock_notifications(user_email);
+CREATE INDEX IX_stock_notifications_notified ON stock_notifications(notified);
+CREATE INDEX IX_stock_notifications_created_at ON stock_notifications(created_at);

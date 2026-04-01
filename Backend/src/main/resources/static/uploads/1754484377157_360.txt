@@ -1,0 +1,360 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Typography,
+  Paper,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Card,
+  CardContent,
+  Grid,
+  Chip,
+  LinearProgress,
+  Alert,
+  Snackbar,
+  IconButton,
+  Avatar
+} from '@mui/material';
+import {
+  SportsEsports,
+  Timer,
+  AttachMoney,
+  Person,
+  EmojiEvents,
+  TrendingUp,
+  TrendingDown
+} from '@mui/icons-material';
+import axios from 'axios';
+
+const ChallengeArena = ({ challenge, onChallengeUpdate }) => {
+  const [timeRemaining, setTimeRemaining] = useState(0);
+  const [betDialogOpen, setBetDialogOpen] = useState(false);
+  const [betAmount, setBetAmount] = useState('');
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
+  const [canBet, setCanBet] = useState(false);
+
+  useEffect(() => {
+    // Lấy thông tin user hiện tại
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    setCurrentUser(user);
+
+    if (challenge && challenge.timeRemaining) {
+      setTimeRemaining(challenge.timeRemaining);
+      
+      // Cập nhật countdown
+      const interval = setInterval(() => {
+        setTimeRemaining(prev => {
+          if (prev <= 0) {
+            clearInterval(interval);
+            // Khi hết thời gian, kiểm tra và gọi finishChallenge nếu có điểm số
+            handleChallengeTimeout();
+            return 0;
+          }
+          return prev - 1000;
+        });
+      }, 1000);
+
+      return () => clearInterval(interval);
+    }
+  }, [challenge]);
+
+  useEffect(() => {
+    // Kiểm tra user có thể đặt cược không
+    if (currentUser && challenge) {
+      checkCanBet();
+    }
+  }, [currentUser, challenge]);
+
+  const checkCanBet = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/challenges/${challenge.challengeID}/can-bet/${currentUser.username}`
+      );
+      setCanBet(response.data.canBet);
+    } catch (error) {
+      console.error('Error checking bet permission:', error);
+      setCanBet(false);
+    }
+  };
+
+  const formatTime = (milliseconds) => {
+    const minutes = Math.floor(milliseconds / 60000);
+    const seconds = Math.floor((milliseconds % 60000) / 1000);
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  };
+
+  const handleBet = (player) => {
+    setSelectedPlayer(player);
+    setBetAmount('');
+    setBetDialogOpen(true);
+  };
+
+  const handlePlaceBet = async () => {
+    if (!betAmount || betAmount <= 0) {
+      showSnackbar('Vui lòng nhập số lượng hợp lệ', 'error');
+      return;
+    }
+
+    try {
+      await axios.post(`http://localhost:8080/api/challenges/${challenge.challengeID}/bet`, {
+        userID: currentUser.userID,
+        betOnUserID: selectedPlayer.userID,
+        betAmount: parseInt(betAmount)
+      });
+
+      showSnackbar('Đặt cược thành công!', 'success');
+      setBetDialogOpen(false);
+      setCanBet(false);
+      
+      // Refresh challenge data
+      if (onChallengeUpdate) {
+        onChallengeUpdate();
+      }
+    } catch (error) {
+      console.error('Error placing bet:', error);
+      showSnackbar(error.response?.data || 'Lỗi khi đặt cược', 'error');
+    }
+  };
+
+  const showSnackbar = (message, severity = 'success') => {
+    setSnackbar({ open: true, message, severity });
+  };
+
+  const handleChallengeTimeout = async () => {
+    try {
+      // Lấy điểm số từ GameSessions
+      const scoresResponse = await axios.get(`http://localhost:8080/api/challenges/${challenge.challengeID}/scores`);
+      const challengerScore = scoresResponse.data.challengerScore;
+      const opponentScore = scoresResponse.data.opponentScore;
+      
+      console.log('Retrieved scores from GameSessions:', { challengerScore, opponentScore });
+      
+      // Kiểm tra xem có điểm số thực sự không
+      if (challengerScore > 0 || opponentScore > 0) {
+        console.log('Challenge has real scores, calling finishChallenge...');
+        console.log('Challenger score:', challengerScore);
+        console.log('Opponent score:', opponentScore);
+        
+        // Gọi API finishChallenge
+        await axios.post(`http://localhost:8080/api/challenges/${challenge.challengeID}/finish`, {
+          challengerScore: challengerScore,
+          opponentScore: opponentScore
+        });
+        
+        console.log('finishChallenge called successfully');
+        showSnackbar('Thách đấu đã kết thúc! Coin đã được phân phối.', 'success');
+      } else {
+        console.log('No real scores found, setting scores to 0');
+        // Nếu không có điểm số thực sự, set điểm 0 cho cả 2 người
+        await axios.post(`http://localhost:8080/api/challenges/${challenge.challengeID}/finish`, {
+          challengerScore: 0,
+          opponentScore: 0
+        });
+        
+        console.log('finishChallenge called with scores 0-0');
+        showSnackbar('Thách đấu đã kết thúc! Không ai chơi nên hoàn trả coin.', 'info');
+      }
+      
+      // Refresh challenge data
+      if (onChallengeUpdate) {
+        onChallengeUpdate();
+      }
+    } catch (error) {
+      console.error('Error finishing challenge:', error);
+      showSnackbar('Lỗi khi kết thúc thách đấu', 'error');
+    }
+  };
+
+  if (!challenge) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="400px">
+        <Typography>Không có thách đấu nào đang diễn ra</Typography>
+      </Box>
+    );
+  }
+
+  const progress = challenge.timeRemaining ? 
+    ((challenge.timeRemaining / (2 * 60 * 1000)) * 100) : 0; // 2 phút = 120000ms
+
+  return (
+    <Box>
+      <Paper sx={{ p: 3, mb: 2 }}>
+        <Typography variant="h4" gutterBottom align="center" color="primary">
+          🏆 SÀN ĐẤU THÁCH ĐẤU 🏆
+        </Typography>
+        
+        <Box sx={{ mb: 3 }}>
+          <Typography variant="h6" gutterBottom>
+            {challenge.challengerUsername} vs {challenge.opponentUsername}
+          </Typography>
+          <Typography variant="body1" color="text.secondary">
+            Game: {challenge.gameTitle}
+          </Typography>
+          <Typography variant="body1" color="text.secondary">
+            Tiền cược: {challenge.betAmount.toLocaleString()} coin
+          </Typography>
+        </Box>
+
+        {/* Countdown Timer */}
+        <Box sx={{ mb: 3 }}>
+          <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
+            <Timer color="warning" />
+            <Typography variant="h5" fontWeight="bold">
+              {formatTime(timeRemaining)}
+            </Typography>
+          </Box>
+          <LinearProgress 
+            variant="determinate" 
+            value={progress} 
+            sx={{ height: 8, borderRadius: 4 }}
+          />
+        </Box>
+
+        {/* Players */}
+        <Grid container spacing={3} sx={{ mb: 3 }}>
+          <Grid item xs={6}>
+            <Card sx={{ 
+              border: '2px solid', 
+              borderColor: 'primary.main',
+              textAlign: 'center'
+            }}>
+              <CardContent>
+                <Avatar sx={{ width: 80, height: 80, mx: 'auto', mb: 2 }}>
+                  <Person fontSize="large" />
+                </Avatar>
+                <Typography variant="h6" gutterBottom>
+                  {challenge.challengerUsername}
+                </Typography>
+                <Chip 
+                  icon={<TrendingUp />}
+                  label={`${challenge.challengerBets?.toLocaleString() || 0} coin`}
+                  color="primary"
+                  variant="outlined"
+                />
+              </CardContent>
+            </Card>
+          </Grid>
+          
+          <Grid item xs={6}>
+            <Card sx={{ 
+              border: '2px solid', 
+              borderColor: 'secondary.main',
+              textAlign: 'center'
+            }}>
+              <CardContent>
+                <Avatar sx={{ width: 80, height: 80, mx: 'auto', mb: 2 }}>
+                  <Person fontSize="large" />
+                </Avatar>
+                <Typography variant="h6" gutterBottom>
+                  {challenge.opponentUsername}
+                </Typography>
+                <Chip 
+                  icon={<TrendingUp />}
+                  label={`${challenge.opponentBets?.toLocaleString() || 0} coin`}
+                  color="secondary"
+                  variant="outlined"
+                />
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
+
+        {/* Betting Section */}
+        {canBet && timeRemaining > 0 && (
+          <Box sx={{ textAlign: 'center' }}>
+            <Typography variant="h6" gutterBottom>
+              🎲 Đặt cược ngay! 🎲
+            </Typography>
+            <Typography variant="body2" color="text.secondary" gutterBottom>
+              Chọn người bạn nghĩ sẽ thắng và đặt cược
+            </Typography>
+            
+            <Box display="flex" gap={2} justifyContent="center" mt={2}>
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<AttachMoney />}
+                onClick={() => handleBet({
+                  userID: challenge.challengerID,
+                  username: challenge.challengerUsername
+                })}
+                disabled={timeRemaining <= 0}
+              >
+                Đặt cược {challenge.challengerUsername}
+              </Button>
+              
+              <Button
+                variant="contained"
+                color="secondary"
+                startIcon={<AttachMoney />}
+                onClick={() => handleBet({
+                  userID: challenge.opponentID,
+                  username: challenge.opponentUsername
+                })}
+                disabled={timeRemaining <= 0}
+              >
+                Đặt cược {challenge.opponentUsername}
+              </Button>
+            </Box>
+          </Box>
+        )}
+
+        {/* Total Bets */}
+        <Box sx={{ mt: 3, textAlign: 'center' }}>
+          <Typography variant="h6" gutterBottom>
+            Tổng tiền cược: {challenge.totalBets?.toLocaleString() || 0} coin
+          </Typography>
+        </Box>
+      </Paper>
+
+      {/* Bet Dialog */}
+      <Dialog open={betDialogOpen} onClose={() => setBetDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          Đặt cược cho {selectedPlayer?.username}
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="body2" color="text.secondary" gutterBottom>
+              Bạn đang đặt cược cho: <strong>{selectedPlayer?.username}</strong>
+            </Typography>
+            <Typography variant="body2" color="text.secondary" gutterBottom>
+              Nếu thắng, bạn sẽ nhận gấp đôi số coin đặt cược!
+            </Typography>
+            <TextField
+              fullWidth
+              label="Số coin đặt cược"
+              type="number"
+              value={betAmount}
+              onChange={(e) => setBetAmount(e.target.value)}
+              sx={{ mt: 2 }}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBetDialogOpen(false)}>Hủy</Button>
+          <Button onClick={handlePlaceBet} variant="contained">
+            Đặt cược
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={6000}
+        onClose={() => setSnackbar({ ...snackbar, open: false })}
+      >
+        <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, open: false })}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+};
+
+export default ChallengeArena; 
